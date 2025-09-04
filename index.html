@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dotazník komunikačných zručností (pilot v2) – Likert 1–6</title>
+  <style>
+    :root { --max: 6; --brand:#2563eb; --muted:#6b7280; --ok:#16a34a; --warn:#dc2626; }
+    html,body{margin:0;padding:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,"Helvetica Neue",Arial,sans-serif;line-height:1.45;color:#111827;background:#f8fafc}
+    .wrap{max-width:980px;margin:2rem auto;padding:0 1rem}
+    header{margin-bottom:1rem}
+    h1{font-size:1.6rem;margin:0 0 .5rem}
+    .badge{display:inline-block;font-size:.75rem;padding:.15rem .5rem;border-radius:999px;background:#e5e7eb;color:#111827;margin-left:.4rem}
+    .card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+    .card .inner{padding:1rem}
+    .legend{display:flex;gap:.75rem;align-items:center;color:#374151;font-size:.95rem;margin:.5rem 0 0}
+    .legend span{display:inline-flex;align-items:center;gap:.3rem}
+    .muted{color:#6b7280}
+    form .q{border-top:1px solid #f1f5f9}
+    form .q:first-child{border-top:0}
+    fieldset{border:0;margin:0;padding:1rem}
+    .qhead{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;margin-bottom:.5rem}
+    .qnum{font-weight:700;color:#111827}
+    .qtext{font-size:1rem}
+    .opts{display:grid;grid-template-columns:repeat(6,1fr);gap:.25rem}
+    .opt{background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;padding:.5rem .25rem;text-align:center}
+    .opt input{display:none}
+    .opt label{display:block;cursor:pointer}
+    .opt small{display:block;color:#6b7280}
+    .opt:has(input:checked){outline:2px solid var(--brand);background:#eff6ff;border-color:#bfdbfe}
+    .req{color:var(--warn);font-size:.9rem;display:none}
+    .error .req{display:block}
+    .actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1rem}
+    button, .btn{appearance:none;border:0;border-radius:10px;padding:.7rem 1rem;font-weight:600;cursor:pointer}
+    .primary{background:var(--brand);color:#fff}
+    .ghost{background:#eef2ff;color:#1e3a8a}
+    .subtle{background:#e5e7eb;color:#111827}
+    .results{margin-top:1rem}
+    .resgrid{display:grid;grid-template-columns:1fr auto;gap:.5rem .75rem;align-items:center}
+    .bar{height:10px;background:#e5e7eb;border-radius:999px;overflow:hidden}
+    .bar > i{display:block;height:10px;background:var(--ok)}
+    .note{font-size:.95rem;color:#374151}
+    details summary{cursor:pointer}
+    .footer{margin-top:2rem;color:#6b7280;font-size:.9rem}
+    .chip{display:none}
+    .hidden{display:none}
+    .lvl{font-size:.9rem;color:#374151;margin-left:.35rem}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Dotazník komunikačných zručností <span class="badge">pilot v2</span></h1>
+      <p class="muted">Likertova škála 1–6 (1 = vôbec nesúhlasím, 6 = úplne súhlasím). Posudzujte svoje <strong>typické správanie v posledných 4 týždňoch</strong>. Sebaposúdenie. Výpočet prebieha lokálne v tomto zariadení.</p>
+    </header>
+
+    <section class="card">
+      <div class="inner">
+        <div class="legend">
+          <span><strong>1</strong> <span class="muted">vôbec nesúhlasím</span></span>
+          <span class="muted">–</span>
+          <span><strong>6</strong> <span class="muted">úplne súhlasím</span></span>
+        </div>
+        <form id="form" novalidate>
+          <div id="questions"></div>
+
+          <div class="actions">
+            <label style="display:flex;align-items:center;gap:.5rem" class="muted"><input id="persist" type="checkbox" checked> Uložiť výsledok do tohto zariadenia</label>
+          </div>
+
+          <div class="actions">
+            <button class="primary" type="submit">Vyhodnotiť</button>
+            <button class="ghost" type="button" id="resetBtn">Vymazať odpovede</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <section id="results" class="results hidden card">
+      <div class="inner">
+        <h2>Výsledky</h2>
+        <div id="resGrid" class="resgrid" aria-live="polite"></div>
+        <p class="note">Skóre sú priemery (1–6). Verbálne úrovne: nízka, nižší priemer, vyšší priemer, vysoká. Normy pridáme po zbere dát.</p>
+        <div class="actions">
+          <button class="subtle" id="csvBtn" type="button">Stiahnuť CSV</button>
+          <button class="ghost" id="againBtn" type="button">Vyplniť znovu</button>
+        </div>
+        <details id="prevBox" class="hidden" style="margin-top:1rem">
+          <summary>Porovnanie s predchádzajúcim meraním</summary>
+          <div id="prev"></div>
+        </details>
+      </div>
+    </section>
+
+    <p class="footer">Dimenzie: Jasnosť, Aktívne počúvanie, Empatia, Argumentácia, Sebareflexia. Polovica položiek je reverzne skórovaná (1↔6). Možné doplniť 360° verziu a export do Google Sheets.</p>
+  </div>
+
+<script>
+(function(){
+  // --- 1) Dimenzie ---
+  const DIMS = [
+    { key: 'clarity', label: 'Jasnosť' },
+    { key: 'listening', label: 'Aktívne počúvanie' },
+    { key: 'empathy', label: 'Empatia' },
+    { key: 'argument', label: 'Argumentácia' },
+    { key: 'selfref', label: 'Sebareflexia' },
+  ];
+
+  // --- 2) Položky (50% reverzne skórovaných) ---
+  // Každá dimenzia: 4 položky; 2 priame (rev:false), 2 reverzné (rev:true)
+  const ITEMS = {
+    clarity: [
+      {text:'Dokážem stručne a jasne vysvetliť svoj názor.', rev:false},
+      {text:'Keď rozprávam, druhí ma väčšinou pochopia na prvýkrát.', rev:false},
+      {text:'Často používam zložitý jazyk, ktorý môže byť pre druhých nejasný.', rev:true},
+      {text:'Mávam sklon hovoriť príliš dlho a neviem sa zmestiť do času.', rev:true},
+    ],
+    listening: [
+      {text:'Neskáčem druhým do reči.', rev:false},
+      {text:'Často sa uisťujem, či som správne pochopil, čo druhý povedal.', rev:false},
+      {text:'Počas rozhovoru často myslím na niečo iné a unikajú mi detaily.', rev:true},
+      {text:'Keď druhí hovoria, mávam tendenciu rýchlo ponúkať riešenia bez vypočutia.', rev:true},
+    ],
+    empathy: [
+      {text:'Pri komunikácii zohľadňujem, ako moje slová môžu pôsobiť na druhého.', rev:false},
+      {text:'Keď má niekto problém, snažím sa reagovať s porozumením.', rev:false},
+      {text:'Zvyknem podceňovať emócie druhých a ísť „len po faktoch“.', rev:true},
+      {text:'V náročných diskusiách mávam sklon byť sarkastický/á.', rev:true},
+    ],
+    argument: [
+      {text:'Dokážem podložiť svoje tvrdenia logickými argumentmi.', rev:false},
+      {text:'Snažím sa vysvetliť svoje dôvody tak, aby boli pre druhých pochopiteľné.', rev:false},
+      {text:'Pri nesúhlase skôr útočím na osobu než na argumenty.', rev:true},
+      {text:'Keď narazím na protiargument, zatvrdím sa a ignorujem ho.', rev:true},
+    ],
+    selfref: [
+      {text:'Po komunikácii sa niekedy zamyslím nad tým, čo som mohol povedať lepšie.', rev:false},
+      {text:'Viem si všimnúť, keď druhí nerozumejú, a prispôsobiť tomu svoju reč.', rev:false},
+      {text:'Komunikačný štýl nemením; mám pocit, že by sa mali prispôsobiť ostatní.', rev:true},
+      {text:'Spätnú väzbu na komunikáciu beriem skôr ako kritiku než príležitosť.', rev:true},
+    ],
+  };
+
+  // --- 3) Poprehadzované poradie so striedaním dimenzií ---
+  // Cyklicky: clarity → listening → empathy → argument → selfref (4 kolá = 20 položiek)
+  const cycle = ['clarity','listening','empathy','argument','selfref'];
+  const pools = Object.fromEntries(Object.entries(ITEMS).map(([k,v])=>[k,[...v]]));
+  const sequence = [];
+  for(let round=0; round<4; round++){
+    for(const dim of cycle){
+      const item = pools[dim].shift();
+      sequence.push({ dim, text: item.text, rev: item.rev });
+    }
+  }
+
+  // --- 4) Render otázok ---
+  const $qs = document.getElementById('questions');
+  sequence.forEach((it, idx)=>{
+    const qId = `q${idx+1}`;
+    const fs = document.createElement('fieldset');
+    fs.className = 'q';
+    fs.dataset.dim = it.dim;
+    fs.dataset.rev = it.rev ? '1' : '0';
+    fs.innerHTML = `
+      <div class="qhead">
+        <div class="qnum">Otázka ${idx+1}</div>
+      </div>
+      <div class="qtext">${it.text}</div>
+      <div class="opts" role="radiogroup" aria-label="Likert 1–6">
+        ${[1,2,3,4,5,6].map(v=>`
+          <div class="opt">
+            <input type="radio" id="${qId}_${v}" name="${qId}" value="${v}" aria-label="${v}">
+            <label for="${qId}_${v}"><strong>${v}</strong></label>
+          </div>
+        `).join('')}
+      </div>
+      <div class="req">Prosím označte odpoveď.</div>
+    `;
+    $qs.appendChild(fs);
+  });
+
+  // --- 5) Validácia + výpočet ---
+  const $form = document.getElementById('form');
+  const $res = document.getElementById('results');
+  const $resGrid = document.getElementById('resGrid');
+  const $csvBtn = document.getElementById('csvBtn');
+  const $resetBtn = document.getElementById('resetBtn');
+  const $againBtn = document.getElementById('againBtn');
+  const $persist = document.getElementById('persist');
+  const $prevBox = document.getElementById('prevBox');
+  const $prev = document.getElementById('prev');
+
+  function getResponses(){
+    const vals = [];
+    for(let i=1;i<=sequence.length;i++){
+      const name = `q${i}`;
+      const sel = document.querySelector(`input[name="${name}"]:checked`);
+      vals.push(sel ? Number(sel.value) : null);
+    }
+    return vals;
+  }
+
+  function validate(){
+    let ok = true; let firstMissing = null;
+    for(let i=1;i<=sequence.length;i++){
+      const fs = $qs.children[i-1];
+      const val = document.querySelector(`input[name="q${i}"]:checked`);
+      if(!val){ ok=false; fs.classList.add('error'); if(!firstMissing) firstMissing = fs; }
+      else fs.classList.remove('error');
+    }
+    if(!ok && firstMissing){ firstMissing.scrollIntoView({behavior:'smooth',block:'center'}); }
+    return ok;
+  }
+
+  function mean(arr){ return arr.length ? (arr.reduce((a,b)=>a+b,0)/arr.length) : 0; }
+  function round2(n){ return Math.round(n*100)/100; }
+
+  function scoreValue(v, rev){ return rev ? (7 - v) : v; }
+
+  function compute(){
+    const raw = getResponses();
+    const byDim = { clarity:[], listening:[], empathy:[], argument:[], selfref:[] };
+    raw.forEach((v,i)=>{ const sc = scoreValue(v, sequence[i].rev); byDim[sequence[i].dim].push(sc); });
+    const dimMeans = Object.fromEntries(Object.entries(byDim).map(([k,arr])=>[k, mean(arr)]));
+    const overall = mean(Object.values(byDim).flat());
+    return { raw, byDim, dimMeans, overall };
+  }
+
+  function levelLabel(val){
+    if(val < 2.5) return 'nízka';
+    if(val < 3.5) return 'nižší priemer';
+    if(val < 4.5) return 'vyšší priemer';
+    return 'vysoká';
+  }
+
+  function showResults(res){
+    $resGrid.innerHTML='';
+    const order = ['clarity','listening','empathy','argument','selfref'];
+    const labels = {clarity:'Jasnosť',listening:'Aktívne počúvanie',empathy:'Empatia',argument:'Argumentácia',selfref:'Sebareflexia'};
+    for(const key of order){
+      const m = res.dimMeans[key] || 0;
+      const pct = (m/6)*100;
+      const rowLbl = document.createElement('div');
+      rowLbl.innerHTML = labels[key] + ': ' + round2(m) + ` <span class="lvl">(${levelLabel(m)})</span>`;
+      const bar = document.createElement('div');
+      bar.className = 'bar';
+      const fill = document.createElement('i');
+      fill.style.width = pct + '%';
+      bar.appendChild(fill);
+      $resGrid.appendChild(rowLbl);
+      $resGrid.appendChild(bar);
+    }
+    // Overall
+    const oLbl = document.createElement('div');
+    oLbl.style.marginTop = '.25rem';
+    oLbl.innerHTML = '<strong>Celkové skóre</strong>: ' + round2(res.overall) + ` <span class="lvl">(${levelLabel(res.overall)})</span>`;
+    const oBar = document.createElement('div');
+    oBar.className = 'bar';
+    const oFill = document.createElement('i');
+    oFill.style.width = ((res.overall/6)*100) + '%';
+    oBar.appendChild(oFill);
+    $resGrid.appendChild(oLbl);
+    $resGrid.appendChild(oBar);
+
+    $res.classList.remove('hidden');
+    $res.scrollIntoView({behavior:'smooth'});
+  }
+
+  function saveToLocal(res){
+    const payload = { t: Date.now(), dimMeans: res.dimMeans, overall: res.overall };
+    try{ localStorage.setItem('comm_skill_v2', JSON.stringify(payload)); }catch(e){}
+  }
+
+  function loadPrev(){
+    try{
+      const raw = localStorage.getItem('comm_skill_v2');
+      if(!raw) return null;
+      return JSON.parse(raw);
+    }catch(e){ return null; }
+  }
+
+  function showPrevComparison(curr){
+    const prev = loadPrev();
+    if(!prev){ $prevBox.classList.add('hidden'); return; }
+    $prevBox.classList.remove('hidden');
+    const dt = new Date(prev.t);
+    const fmt = dt.toLocaleString();
+    const dims = ['clarity','listening','empathy','argument','selfref'];
+    const rows = ['<p class="muted">Predchádzajúce meranie: '+fmt+'</p>','<table style="width:100%;border-collapse:collapse">','<thead><tr><th style="text-align:left;padding:.4rem;border-bottom:1px solid #e5e7eb">Dimenzia</th><th style="text-align:right;padding:.4rem;border-bottom:1px solid #e5e7eb">Predtým</th><th style="text-align:right;padding:.4rem;border-bottom:1px solid #e5e7eb">Teraz</th><th style="text-align:right;padding:.4rem;border-bottom:1px solid #e5e7eb">Δ</th></tr></thead><tbody>'];
+    const labels = {clarity:'Jasnosť',listening:'Aktívne počúvanie',empathy:'Empatia',argument:'Argumentácia',selfref:'Sebareflexia'};
+    function levelLabel(val){
+      if(val < 2.5) return 'nízka';
+      if(val < 3.5) return 'nižší priemer';
+      if(val < 4.5) return 'vyšší priemer';
+      return 'vysoká';
+    }
+    dims.forEach(k=>{
+      const before = prev.dimMeans[k]||0;
+      const now = curr.dimMeans[k]||0;
+      const d = now - before;
+      const color = d>0? ' style="color:var(--ok)"' : d<0? ' style="color:var(--warn)"' : '';
+      rows.push(`<tr><td style="padding:.4rem;border-bottom:1px solid #f3f4f6">${labels[k]}</td><td style="padding:.4rem;text-align:right;border-bottom:1px solid #f3f4f6">${before.toFixed(2)} (${levelLabel(before)})</td><td style="padding:.4rem;text-align:right;border-bottom:1px solid #f3f4f6">${now.toFixed(2)} (${levelLabel(now)})</td><td style="padding:.4rem;text-align:right;border-bottom:1px solid #f3f4f6"${color}>${d.toFixed(2)}</td></tr>`);
+    });
+    const dAll = curr.overall - (prev.overall||0);
+    const cAll = dAll>0? ' style="color:var(--ok)"' : dAll<0? ' style="color:var(--warn)"' : '';
+    rows.push(`<tr><td style="padding:.4rem;border-top:2px solid #e5e7eb"><strong>Celkové</strong></td><td style="padding:.4rem;text-align:right;border-top:2px solid #e5e7eb">${(prev.overall||0).toFixed(2)} (${levelLabel(prev.overall||0)})</td><td style="padding:.4rem;text-align:right;border-top:2px solid #e5e7eb">${(curr.overall||0).toFixed(2)} (${levelLabel(curr.overall||0)})</td><td style="padding:.4rem;text-align:right;border-top:2px solid #e5e7eb"${cAll}>${dAll.toFixed(2)}</td></tr>`);
+    rows.push('</tbody></table>');
+    $prev.innerHTML = rows.join('');
+  }
+
+  function toCSV(res){
+    const labels = {clarity:'Jasnosť',listening:'Aktívne počúvanie',empathy:'Empatia',argument:'Argumentácia',selfref:'Sebareflexia'};
+    const lines = [];
+    lines.push(['Dimenzia','Priemer(1-6)','Verbálna úroveň'].join(','));
+    for(const k of ['clarity','listening','empathy','argument','selfref']){
+      const m = round2(res.dimMeans[k]);
+      lines.push([labels[k], m, levelLabel(m)].join(','));
+    }
+    const o = round2(res.overall);
+    lines.push(['Celkové', o, levelLabel(o)].join(','));
+
+    // Raw responses a scored values
+    lines.push('');
+    lines.push(['Otázka','Dimenzia','Reverzná','Zadaná hodnota(1-6)','Skórované(1-6)','Text'].join(','));
+    const dimLabel = d=>labels[d];
+    getResponses().forEach((v,i)=>{
+      const dkey = sequence[i].dim; const rev = sequence[i].rev; const scored = v? scoreValue(v,rev):'';
+      const text = sequence[i].text.replace(/\"/g,'\"\"');
+      lines.push([i+1, dimLabel(dkey), rev? 'áno':'nie', v ?? '', scored, '"'+text+'"'].join(','));
+    });
+    return lines.join('\\n');
+  }
+
+  $form.addEventListener('submit', (e)=>{
+    e.preventDefault();
+    if(!validate()) return;
+    const res = compute();
+    showResults(res);
+    if($persist.checked) saveToLocal(res);
+    showPrevComparison(res);
+  });
+
+  $csvBtn.addEventListener('click', ()=>{
+    const res = compute();
+    const blob = new Blob([toCSV(res)], {type:'text/csv;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'komunikacne_zrucnosti_pilot_v2.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url), 1000);
+  });
+
+  function clearRadios(){
+    document.querySelectorAll('input[type=radio]').forEach(r=>{ r.checked=false; });
+    document.querySelectorAll('.q').forEach(fs=>fs.classList.remove('error'));
+  }
+
+  $resetBtn.addEventListener('click', ()=>{
+    clearRadios();
+    document.getElementById('results').classList.add('hidden');
+  });
+
+  $againBtn.addEventListener('click', ()=>{
+    clearRadios();
+    window.scrollTo({top:0,behavior:'smooth'});
+  });
+})();
+</script>
+</body>
+</html>
